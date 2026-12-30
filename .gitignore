@@ -1,0 +1,9 @@
+local/
+.DS_Store
+node_modules/
+.env*
+*.key
+*.pem
+*.log
+*.mov
+*.mp4

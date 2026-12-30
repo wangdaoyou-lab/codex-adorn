@@ -1,0 +1,212 @@
+function mountAdorn(effect) {
+  const key = Symbol.for('codex.adorn')
+  if (window[key]) return window[key].status()
+  const canvas = document.createElement('canvas')
+  canvas.setAttribute('aria-hidden', 'true')
+  canvas.id = 'codex-adorn'
+  canvas.style.cssText =
+    'position:fixed;pointer-events:none;z-index:2147483646;display:none;opacity:.96'
+  document.body.append(canvas)
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.style.cssText =
+    'position:fixed;display:none;z-index:2147483647;width:26px;height:26px;box-sizing:border-box;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 150ms ease;border:3px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--ring);border-radius:50%;background-color:#17181be6;color:#bcc5cf;font:16px/21px sans-serif;padding:0;cursor:pointer'
+  let paused = false
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  icon.setAttribute('viewBox', '0 0 16 16')
+  icon.setAttribute('width', '14')
+  icon.setAttribute('height', '14')
+  icon.setAttribute('aria-hidden', 'true')
+  const shape = document.createElementNS(icon.namespaceURI, 'path')
+  shape.setAttribute('fill', 'none')
+  shape.setAttribute('stroke', 'currentColor')
+  shape.setAttribute('stroke-linecap', 'round')
+  shape.setAttribute('stroke-linejoin', 'round')
+  icon.append(shape)
+  button.append(icon)
+  function updateIcon() {
+    button.title = (paused ? '开启' : '关闭') + effect.label
+    button.setAttribute('aria-label', button.title)
+    icon.style.cssText = 'display:block;width:14px;height:14px;flex:none'
+    const close = 'M5 5L11 11M11 5L5 11'
+    shape.setAttribute('stroke-width', paused ? '1.1' : '1')
+    shape.setAttribute('d', paused ? effect.icon : close)
+  }
+  updateIcon()
+  let pointer,
+    shown = false
+  function track(e) {
+    pointer = { x: e.clientX, y: e.clientY }
+  }
+  function leave() {
+    pointer = null
+  }
+  function reveal(rect) {
+    const near =
+      pointer &&
+      pointer.x >= rect.left - 5 &&
+      pointer.x <= rect.right + 14 &&
+      pointer.y >= rect.top - 108 &&
+      pointer.y <= rect.top + 18
+    const visible = Boolean(near || button.matches(':focus-visible'))
+    if (visible === shown) return
+    shown = visible
+    button.style.opacity = shown ? '1' : '0'
+    button.style.pointerEvents = shown ? 'auto' : 'none'
+  }
+  window.addEventListener('pointermove', track, true)
+  document.documentElement.addEventListener('pointerleave', leave)
+  window.addEventListener('blur', leave)
+  button.onclick = flip
+  document.body.append(button)
+  const ctx = canvas.getContext('2d')
+  let width = 0,
+    height = 0,
+    ratio = 0,
+    time = 0,
+    last = 0,
+    frame,
+    target,
+    nextScan = 0
+  let light
+  // Prefer the chat surface behind the flakes over the input's own fill.
+  function detectTheme(node) {
+    function brightness(color) {
+      ctx.fillStyle = color
+      const hex = ctx.fillStyle
+      if (/^#[0-9a-f]{6}$/i.test(hex))
+        return [1, 3, 5].reduce(
+          (sum, i, k) =>
+            sum + parseInt(hex.slice(i, i + 2), 16) * [0.21, 0.72, 0.07][k],
+          0,
+        )
+    }
+    for (let el = node.parentElement; el; el = el.parentElement) {
+      const value = brightness(getComputedStyle(el).backgroundColor)
+      if (value !== undefined) return value > 150
+    }
+    const ink = brightness(getComputedStyle(node).color)
+    return ink === undefined
+      ? matchMedia('(prefers-color-scheme: light)').matches
+      : ink < 145
+  }
+  function find() {
+    const nodes = document.querySelectorAll(
+      '[data-composer-surface-variant][data-composer-radius-variant],.composer-surface-chrome',
+    )
+    let best,
+      bottom = 0
+    for (const n of nodes) {
+      const r = n.getBoundingClientRect()
+      if (
+        r.width < 180 ||
+        r.height < 32 ||
+        r.top < 10 ||
+        r.bottom > innerHeight + 5 ||
+        r.bottom < bottom ||
+        !n.querySelector('[contenteditable="true"],textarea') ||
+        !n.checkVisibility()
+      )
+        continue
+      best = n
+      bottom = r.bottom
+    }
+    return best
+  }
+  function resize(w, h, d) {
+    width = w
+    height = h
+    ratio = d
+    canvas.width = Math.ceil(w * d)
+    canvas.height = Math.ceil((h + 24) * d)
+    canvas.style.width = w + 'px'
+    canvas.style.height = h + 24 + 'px'
+    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / (h + 24), 0, 0)
+    effect.resize({ w, h, light })
+  }
+  function draw(now) {
+    frame = requestAnimationFrame(draw)
+    if (now - last < (paused ? 150 : 32)) return
+    time += Math.min(0.08, (now - last) / 1000)
+    last = now
+    if (now >= nextScan || !target?.isConnected) {
+      target = find()
+      nextScan = now + 400
+      if (target) {
+        const next = detectTheme(target)
+        if (next !== light) {
+          light = next
+          width = 0
+          button.style.backgroundColor = light ? '#ffffffeb' : '#18191cee'
+          button.style.color = light ? '#536476' : '#bcc5cf'
+          button.style.setProperty('--ring', light ? '#172a4030' : '#ffffff21')
+        }
+      }
+    }
+    const rect = target?.getBoundingClientRect()
+    if (
+      !rect ||
+      rect.width < 180 ||
+      rect.top < 10 ||
+      rect.top > innerHeight ||
+      document.querySelector('dialog[open],[aria-modal="true"]')
+    ) {
+      canvas.style.display = button.style.display = 'none'
+      return
+    }
+    if (!button.isConnected || !canvas.isConnected)
+      document.body.append(canvas, button)
+    button.style.left = Math.min(innerWidth - 26, rect.right - 17) + 'px'
+    button.style.top = Math.max(0, rect.top - 96) + 'px'
+    button.style.display = 'flex'
+    reveal(rect)
+    if (paused) return
+    const w = rect.width,
+      h = Math.min(108, rect.top)
+    if (w !== width || h !== height || devicePixelRatio !== ratio)
+      resize(w, h, devicePixelRatio)
+    const style = canvas.style
+    style.left = rect.left + 'px'
+    style.top = rect.top - h + 'px'
+    style.display = 'block'
+    ctx.clearRect(0, 0, w, h + 24)
+    effect.paint({ ctx, w, h, light, time, ratio })
+  }
+  function stop() {
+    cancelAnimationFrame(frame)
+    canvas.remove()
+    button.remove()
+    window.removeEventListener('keydown', toggle)
+    window.removeEventListener('pointermove', track, true)
+    document.documentElement.removeEventListener('pointerleave', leave)
+    window.removeEventListener('blur', leave)
+    delete window[key]
+  }
+  function flip() {
+    paused = !paused
+    updateIcon()
+    if (target) reveal(target.getBoundingClientRect())
+    if (paused) canvas.style.display = 'none'
+  }
+  function toggle(e) {
+    if (e.altKey && e.shiftKey && e.code === 'KeyS' && !e.repeat) flip()
+  }
+  window.addEventListener('keydown', toggle)
+  window[key] = {
+    stop,
+    theme: () => (light ? '浅色' : '深色'),
+    status: () =>
+      paused
+        ? 'paused'
+        : canvas.isConnected &&
+            canvas.checkVisibility() &&
+            button.isConnected &&
+            canvas.getBoundingClientRect().width > 0 &&
+            target?.isConnected &&
+            canvas.style.display === 'block'
+          ? 'visible'
+          : 'waiting',
+  }
+  frame = requestAnimationFrame(draw)
+  return 'installed'
+}

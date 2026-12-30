@@ -1,0 +1,175 @@
+import { spawn, execFileSync } from 'node:child_process'
+import {
+  mkdirSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  mkdtempSync,
+  rmSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { setTimeout as wait } from 'node:timers/promises'
+process.chdir(fileURLToPath(new URL('.', import.meta.url)))
+const test = process.argv.includes('--test')
+const app = '/Applications/ChatGPT.app/Contents/MacOS/ChatGPT'
+mkdirSync('local', { recursive: true })
+const renderer = readFileSync('core/renderer.js', 'utf8')
+const effect = readFileSync('themes/snow/effect.js', 'utf8')
+const source = `(() => {
+${renderer}
+${effect}
+return mountAdorn(createSnow())
+})()`
+const profile = test ? mkdtempSync(join(tmpdir(), 'snow-test-')) : null
+const args = test
+  ? [
+      '--headless=new',
+      '--no-first-run',
+      '--disable-background-networking',
+      '--user-data-dir=' + profile,
+      new URL('preview.html', import.meta.url).href,
+    ]
+  : []
+const log = (msg) => {
+  console.log(msg)
+  if (!test)
+    writeFileSync(
+      'local/status.txt',
+      new Date().toISOString() + ' ' + msg + '\n',
+    )
+}
+if (!test) {
+  if (!existsSync(app)) throw Error('找不到 /Applications/ChatGPT.app')
+  const running = () =>
+    execFileSync('/bin/ps', ['-axo', 'comm'], { encoding: 'utf8' })
+      .split('\n')
+      .includes(app)
+  if (running()) {
+    log('正在等待 Codex 正常退出')
+    execFileSync(
+      '/usr/bin/osascript',
+      ['-e', 'tell application id "com.openai.codex" to quit'],
+      { timeout: 60000 },
+    )
+    for (let i = 0; i < 120 && running(); i++) await wait(250)
+    if (running()) throw Error('客户端仍在运行，已取消重启')
+  }
+  await wait(1200)
+}
+const child = spawn(
+  test ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : app,
+  ['--remote-debugging-pipe', ...args],
+  { stdio: ['ignore', 'ignore', test ? 'inherit' : 'ignore', 'pipe', 'pipe'] },
+)
+const pending = new Map()
+let id = 0,
+  buf = '',
+  closed = false
+child.on('exit', () => {
+  closed = true
+})
+child.stdio[3].on('error', () => {
+  closed = true
+})
+child.stdio[4].setEncoding('utf8').on('data', (chunk) => {
+  buf += chunk
+  let pos
+  while ((pos = buf.indexOf('\0')) >= 0) {
+    const m = JSON.parse(buf.slice(0, pos))
+    buf = buf.slice(pos + 1)
+    pending.get(m.id)?.(m)
+  }
+})
+function send(method, params = {}, sessionId) {
+  return new Promise((resolve, reject) => {
+    const n = ++id
+    const timer = setTimeout(() => {
+      pending.delete(n)
+      reject(Error('连接超时 ' + method))
+    }, 10000)
+    pending.set(n, (m) => {
+      clearTimeout(timer)
+      pending.delete(n)
+      m.error ? reject(Error(method + ' failed')) : resolve(m.result)
+    })
+    child.stdio[3].write(
+      JSON.stringify({ id: n, method, params, sessionId }) + '\0',
+    )
+  })
+}
+const sessions = new Map()
+async function check() {
+  const { targetInfos } = await send('Target.getTargets')
+  let result = '等待 Codex 主页面'
+  for (const t of targetInfos) {
+    if (
+      t.type !== 'page' ||
+      !(test
+        ? t.url === args.at(-1)
+        : /^app:\/\/(index\.html|localhost|codex|-)([/?#]|$)/.test(t.url))
+    )
+      continue
+    if (!sessions.has(t.targetId)) {
+      const { sessionId } = await send('Target.attachToTarget', {
+        targetId: t.targetId,
+        flatten: true,
+      })
+      sessions.set(t.targetId, sessionId)
+    }
+    const sid = sessions.get(t.targetId)
+    const evaluate = async (expression) => {
+      const r = await send(
+        'Runtime.evaluate',
+        { expression, returnByValue: true },
+        sid,
+      )
+      if (r.exceptionDetails) throw Error('渲染异常')
+      return r.result.value
+    }
+    try {
+      let state = await evaluate('window[Symbol.for("codex.adorn")]?.status()')
+      if (!state) state = await evaluate('document.body && ' + source)
+      if (state === 'visible')
+        result =
+          '飘雪已显示 ' +
+          (await evaluate('window[Symbol.for("codex.adorn")].theme()'))
+      else if (!result.startsWith('飘雪已显示')) result = '已连接 ' + state
+      if (test && state === 'visible') {
+        const { testPreview } = await import('./tests/preview.mjs')
+        await testPreview({ send, sid, evaluate, source })
+        log('PASS')
+        return true
+      }
+    } catch (e) {
+      sessions.delete(t.targetId)
+      if (test) throw e
+    }
+  }
+  return result
+}
+try {
+  let last = ''
+  for (let i = 0; !closed; i++) {
+    const state = await check()
+    if (test && state === true) break
+    if (state !== last) log(state)
+    else if (!test && i % 10 === 0)
+      writeFileSync(
+        'local/status.txt',
+        new Date().toISOString() + ' ' + state + '\n',
+      )
+    last = state
+    if (test && i > 20) throw Error('预览超时')
+    await wait(test ? 250 : 1500)
+  }
+  if (closed && test) throw Error('测试浏览器已退出')
+} finally {
+  if (!test) log('飘雪连接已结束')
+  if (test) {
+    child.kill()
+    await wait(600)
+    rmSync(profile, { recursive: true, force: true })
+  }
+}

@@ -1,0 +1,77 @@
+<!doctype html><meta charset="utf-8" /><title>Codex Adorn · 本地预览</title>
+<style>
+  body {
+    margin: 0;
+    background: #0b0b0c;
+    color: #aaa;
+    font:
+      14px -apple-system,
+      sans-serif;
+  }
+  section {
+    position: fixed;
+    bottom: 32px;
+    width: min(760px, 88%);
+    left: 50%;
+    transform: translateX(-50%);
+    border: 1px solid #39393c;
+    background: #19191d;
+    border-radius: 22px;
+    box-shadow: 0 8px 22px #0005;
+  }
+  div {
+    padding: 18px;
+    outline: none;
+    min-height: 28px;
+    color: white;
+    max-height: 180px;
+    overflow: auto;
+  }
+  div:empty:before {
+    content: '向 Codex 提问…';
+    color: #909098;
+  }
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 14px 12px;
+  }
+  b {
+    margin-left: auto;
+    background: white;
+    color: #222;
+    border-radius: 50%;
+    padding: 6px 9px;
+  }
+  body.light {
+    background: white;
+  }
+  .light section {
+    background: white;
+    border-color: #ebeff3;
+    box-shadow: 0 6px 26px #0000000c;
+  }
+  .light div {
+    color: #222;
+  }
+  .light b {
+    background: #2864ba;
+    color: white;
+  }
+</style>
+<section class="composer-surface-chrome">
+  <div contenteditable="true"></div>
+  <footer>＋　 本地预览　　双击空白处切换主题<b>↑</b></footer>
+</section>
+<script>
+  document.ondblclick = (e) => {
+    if (e.target === document.documentElement || e.target === document.body)
+      document.body.classList.toggle('light')
+  }
+</script>
+<script src="core/renderer.js"></script>
+<script src="themes/snow/effect.js"></script>
+<script>
+  mountAdorn(createSnow())
+</script>
