@@ -2,12 +2,39 @@
 
 给 Codex 输入框加一点四季的气息。
 
-**v0.1.0 · 冬日飘雪** 是首个主题。雪花落在输入框上沿，随输入框一起移动。深色界面是白雪，浅色界面是蓝灰色雪点。其他季节和节日主题尚未发布。
+**冬日飘雪** 是首个主题。雪花落在输入框上沿，随输入框一起移动。深色界面是白雪，浅色界面是蓝灰色雪点。其他季节和节日主题尚未发布。
 
 ![深色模拟输入框](docs/dark.png)
 ![浅色模拟输入框](docs/light.png)
 
-[下载 v0.1.0 ZIP](https://github.com/wangyuebing-project/codex-adorn/archive/refs/tags/v0.1.0.zip) · [版本记录](CHANGELOG.md)
+[下载 v0.2.0 ZIP](https://github.com/wangyuebing-project/codex-adorn/archive/refs/tags/v0.2.0.zip) · [版本记录](CHANGELOG.md)
+
+## 一句话交给 Agent
+
+> 帮我克隆 https://github.com/wangyuebing-project/codex-adorn ，识别桌面系统，按 README 安装并启动飘雪，重启客户端前提醒我保存工作。
+
+使用默认分支或 v0.2.0 下载包。**Windows 为实验性支持，尚未实机测试。**
+
+**给安装 Agent 的步骤**
+
+1. 克隆到用户有写入权限的独立目录，已有同名目录时不覆盖。判断实际桌面系统。在 WSL 中应转到 Windows 原生终端和 Windows 文件夹。远程 Linux 环境不能控制用户的桌面时请停止。
+2. 先确认对应的客户端和运行环境。只执行当前系统的一条启动命令。提醒用户保存工作，等待其他任务结束。启动会重启客户端，可能中断对话。不要强制结束进程。
+3. 在仓库根目录执行下表命令，使用独立终端让启动器在客户端退出后继续运行。
+
+| 桌面系统 | 前提 | 启动命令 |
+| --- | --- | --- |
+| macOS | 兼容的 ChatGPT.app 和内部 Node.js | `open -a Terminal "$PWD/Start.command"` |
+| Windows PowerShell | Microsoft Store 的 OpenAI.Codex、Node.js 22+ | `Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c Start.cmd' -WorkingDirectory $PWD.Path` |
+
+4. 如能继续操作，查看这次启动后的 `local/status.txt`。没有新记录时不要宣称成功。遇到权限提示请交由用户处理。
+
+## 在 Windows 上使用（实验版）
+
+面向当前用户安装的 Microsoft Store 包 `OpenAI.Codex`，仅支持包含 `app/ChatGPT.exe` 的布局。需要系统自带的 Windows PowerShell 和 [Node.js](https://nodejs.org/) 22 以上版本（推荐 24 LTS）。缺少 Node.js 时，Agent 应征得用户同意后再安装。
+
+保存工作后双击 `Start.cmd`，保留启动窗口。若客户端只缩小到托盘，请从托盘完全退出后重试。鼠标移至输入框上方点击「×」关闭，再次悬停点击雪花恢复。也可以按 Alt + Shift + S。
+
+Windows 在随机的本机回环端口启用调试，其他本地进程可能访问该端口。只在可信电脑使用。关掉动画或终端不会关闭调试端口。使用结束或启动失败，请从托盘完全退出客户端，再正常打开。无需管理员权限或修改 WindowsApps。卸载时完全退出后删除项目目录即可。
 
 ## 先看效果
 
@@ -15,7 +42,7 @@
 
 ## 在 Mac 上使用
 
-这是非官方实验工具，适用于安装在 `/Applications/ChatGPT.app`、包含内置 Node.js 和兼容输入框的 Codex 桌面客户端。暂不支持 Windows、网页版或 IDE 扩展。客户端更新可能导致定位失效。
+这是非官方实验工具，适用于安装在 `/Applications/ChatGPT.app`、包含内置 Node.js 和兼容输入框的 Codex 桌面客户端。不支持网页版或 IDE 扩展。客户端更新可能导致定位失效。
 
 1. 保存工作，等正在执行的任务结束。启动器会正常退出并重启整个客户端。
 2. 在解压后的目录中双击 `Start.command`。也可以在该目录的终端中执行 `zsh Start.command`。
@@ -27,13 +54,14 @@
 
 ## 权限与隐私
 
-启动器使用本机调试管道连接它启动的客户端，在匹配的应用页面中执行随附的界面脚本。这个连接有控制页面的能力，请只运行可信源码。关闭飘雪只会隐藏动效，完全退出客户端才会断开连接。
+macOS 启动器使用本机调试管道连接它启动的客户端，在匹配的应用页面中执行随附的界面脚本。这个连接有控制页面的能力，请只运行可信源码。关闭飘雪只会隐藏动效，完全退出客户端才会断开连接。
 
-工具不开放网络调试端口，不要求 API 密钥，不保存对话或输入文字。启动日志和测试输出留在本机的 `local/` 目录。截图和模拟鼠标操作仅用于独立浏览器测试。
+macOS 版不开放网络调试端口。两端均不要求 API 密钥，不保存对话或输入文字。Windows 错误显示在终端，运行状态和测试输出留在本机的 `local/` 目录。截图和模拟鼠标操作仅用于独立浏览器测试。
 
 ## 开发
 
 - `launch.mjs` 负责启动、连接和重新加载。
+- `core/windows.mjs` 负责 Windows 商店应用定位、启动和本机 WebSocket 连接。
 - `core/renderer.js` 负责定位输入框、主题亮度、画布、动画时钟与开关。
 - `themes/snow/effect.js` 提供雪景。新增主题时可以参考其工厂函数，返回名称、恢复图标、尺寸变化处理和逐帧绘制函数，再在启动器和预览页中接入。当前只加载内置飘雪。
 - 在安装了 Google Chrome 和 Node.js 24 的 Mac 上运行 `node launch.mjs --test`。测试使用临时浏览器配置，覆盖深浅主题、三种像素比例、输入框变化和开关操作，不会重启真实客户端。

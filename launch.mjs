@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const test = process.argv.includes('--test')
+const windows = process.platform === 'win32'
+if (windows && test) throw Error('预览自动测试仅适用于 macOS')
 const app = '/Applications/ChatGPT.app/Contents/MacOS/ChatGPT'
 mkdirSync('local', { recursive: true })
 const renderer = readFileSync('core/renderer.js', 'utf8')
@@ -40,7 +42,7 @@ const log = (msg) => {
       new Date().toISOString() + ' ' + msg + '\n',
     )
 }
-if (!test) {
+if (!test && !windows) {
   if (!existsSync(app)) throw Error('找不到 /Applications/ChatGPT.app')
   const running = () =>
     execFileSync('/bin/ps', ['-axo', 'comm'], { encoding: 'utf8' })
@@ -58,30 +60,36 @@ if (!test) {
   }
   await wait(1200)
 }
-const child = spawn(
-  test ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : app,
-  ['--remote-debugging-pipe', ...args],
-  { stdio: ['ignore', 'ignore', test ? 'inherit' : 'ignore', 'pipe', 'pipe'] },
-)
 const pending = new Map()
-let id = 0,
-  buf = '',
-  closed = false
-child.on('exit', () => {
-  closed = true
-})
-child.stdio[3].on('error', () => {
-  closed = true
-})
-child.stdio[4].setEncoding('utf8').on('data', (chunk) => {
-  buf += chunk
-  let pos
-  while ((pos = buf.indexOf('\0')) >= 0) {
-    const m = JSON.parse(buf.slice(0, pos))
-    buf = buf.slice(pos + 1)
-    pending.get(m.id)?.(m)
-  }
-})
+let id = 0, closed = false, child, transmit
+const receive = m => pending.get(m.id)?.(m)
+if (windows) {
+  const { connectWindows } = await import('./core/windows.mjs')
+  transmit = await connectWindows(receive, () => { closed = true }, log)
+} else {
+  child = spawn(
+    test ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : app,
+    ['--remote-debugging-pipe', ...args],
+    { stdio: ['ignore', 'ignore', test ? 'inherit' : 'ignore', 'pipe', 'pipe'] },
+  )
+
+  let buf = ''
+  child.on('exit', () => {
+    closed = true
+  })
+  child.stdio[3].on('error', () => {
+    closed = true
+  })
+  child.stdio[4].setEncoding('utf8').on('data', (chunk) => {
+    buf += chunk
+    let pos
+    while ((pos = buf.indexOf('\0')) >= 0) {
+      receive(JSON.parse(buf.slice(0, pos)))
+      buf = buf.slice(pos + 1)
+    }
+  })
+  transmit = message => child.stdio[3].write(message + '\0')
+}
 function send(method, params = {}, sessionId) {
   return new Promise((resolve, reject) => {
     const n = ++id
@@ -94,9 +102,7 @@ function send(method, params = {}, sessionId) {
       pending.delete(n)
       m.error ? reject(Error(method + ' failed')) : resolve(m.result)
     })
-    child.stdio[3].write(
-      JSON.stringify({ id: n, method, params, sessionId }) + '\0',
-    )
+    transmit(JSON.stringify({ id: n, method, params, sessionId }))
   })
 }
 const sessions = new Map()
@@ -152,7 +158,13 @@ async function check() {
 try {
   let last = ''
   for (let i = 0; !closed; i++) {
-    const state = await check()
+    const state = await check().catch(error => {
+      if (windows) {
+        console.error(error)
+        process.exit(1)
+      }
+      throw error
+    })
     if (test && state === true) break
     if (state !== last) log(state)
     else if (!test && i % 10 === 0)
@@ -167,6 +179,7 @@ try {
   if (closed && test) throw Error('测试浏览器已退出')
 } finally {
   if (!test) log('飘雪连接已结束')
+  if (windows && !closed) process.exitCode = 1
   if (test) {
     child.kill()
     await wait(600)
