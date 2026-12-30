@@ -40,6 +40,12 @@
 
 动效灵感来自 Antigravity，客户端连接和定位思路参考 [Codex Dream Skin](https://github.com/Fei-Away/Codex-Dream-Skin)。本项目独立开发，与 OpenAI、Google 无隶属关系。
 
-## 使用许可
+## 参与贡献
 
-允许任何人下载本项目，将其安装在自己的设备上并在本地使用。
+欢迎克隆项目或 Fork 到自己的账号。在自己的分支修改并完成测试后，向本仓库的 `main` 发起 Pull Request。由仓库所有者决定是否合并。请不要提交个人聊天截图、调试日志或密钥。
+
+## 许可
+
+Copyright © 2026 [wangyuebing-project](https://github.com/wangyuebing-project) · [MIT License](LICENSE)
+
+允许修改、再分发和商用。分发软件副本或其主要部分时，请保留版权和许可声明。
