@@ -59,6 +59,40 @@ export async function testPreview({ send, sid, evaluate, source }) {
   )
   await wait(300)
   await assert(aligned)
+  // A model picker and its nested menu can close independently.
+  await evaluate(`(() => {
+    const r = document.querySelector('section').getBoundingClientRect()
+    for (const attr of ['data-radix-popper-content-wrapper', 'role']) {
+      const panel = document.createElement('aside')
+      panel.setAttribute(attr, attr === 'role' ? 'menu' : '')
+      panel.style.cssText = 'position:fixed;width:220px;height:120px;right:80px;top:' + (r.top - 65) + 'px'
+      panel.style.background = '#2c2c2e'
+      panel.style.borderRadius = '14px'
+      panel.style.zIndex = attr === 'role' ? '80' : '40'
+      panel.textContent = '　选择模型'
+      document.body.append(panel)
+    }
+  })()`)
+  for (let i = 0; i < 2; i++) {
+    await wait(150)
+    await assert(`(() => {
+      const c = document.querySelector('canvas')
+      const r = document.querySelector('section').getBoundingClientRect()
+      c.style.pointerEvents = 'auto'
+      try {
+        return document.elementFromPoint(r.right-120,r.top-2) === document.querySelector('aside:last-of-type') &&
+               document.elementFromPoint(r.left+120,r.top-2) === c
+      } finally { c.style.pointerEvents = 'none' }
+    })()`)
+    if (i === 1) {
+      const menu = await send('Page.captureScreenshot', {format:'png'}, sid)
+      writeFileSync('local/menu.png', Buffer.from(menu.data,'base64'))
+    }
+    await evaluate('document.querySelectorAll("aside")[1 - ' + i + '].remove()')
+  }
+  await wait(150)
+  await assert('document.querySelector("canvas").style.display==="block"')
+  await assert(aligned)
   const control = 'document.querySelector("button")'
   const move = async (x, y) => {
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sid)

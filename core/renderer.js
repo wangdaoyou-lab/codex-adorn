@@ -5,12 +5,12 @@ function mountAdorn(effect) {
   canvas.setAttribute('aria-hidden', 'true')
   canvas.id = 'codex-adorn'
   canvas.style.cssText =
-    'position:fixed;pointer-events:none;z-index:2147483646;display:none;opacity:.96'
+    'position:fixed;pointer-events:none;z-index:0;display:none;opacity:.96'
   document.body.append(canvas)
   const button = document.createElement('button')
   button.type = 'button'
   button.style.cssText =
-    'position:fixed;display:none;z-index:2147483647;width:26px;height:26px;box-sizing:border-box;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 150ms ease;border:3px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--ring);border-radius:50%;background-color:#17181be6;color:#bcc5cf;font:16px/21px sans-serif;padding:0;cursor:pointer'
+    'position:fixed;display:none;z-index:0;width:26px;height:26px;box-sizing:border-box;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 150ms ease;border:3px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--ring);border-radius:50%;background-color:#17181be6;color:#bcc5cf;font:16px/21px sans-serif;padding:0;cursor:pointer'
   let paused = false
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   icon.setAttribute('viewBox', '0 0 16 16')
@@ -124,6 +124,54 @@ function mountAdorn(effect) {
     ctx.setTransform(canvas.width / w, 0, 0, canvas.height / (h + 24), 0, 0)
     effect.resize({ w, h, light })
   }
+  // Menus live in portals outside the composer. Never paint over their controls.
+  const popupSelector = [
+    '[data-radix-popper-content-wrapper]',
+    '[data-radix-menu-content]',
+    '[data-slot="popover-content"]',
+    '[role="menu"]',
+    '[role="listbox"]',
+    '[role="dialog"]',
+    ':popover-open',
+  ].join(',')
+  // Match the outer stacking context of a portal, not the inner menu's z-index.
+  // At equal levels the later sibling paints last, so insert our two layers first.
+  function placeBelowMenus(rect) {
+    let anchor = null
+    let level = Infinity
+    for (const popup of document.querySelectorAll(popupSelector)) {
+      if (popup.contains(target) || !popup.checkVisibility()) continue
+      const box = popup.getBoundingClientRect()
+      if (!box.width || !box.height || box.right <= rect.left ||
+          box.left >= rect.right + 10 || box.bottom <= rect.top - 108 ||
+          box.top >= rect.top + 24) continue
+
+      let root = popup
+      let z = 0
+      for (let el = popup; el && el !== document.body; el = el.parentElement) {
+        if (el.contains(target)) break
+        root = el
+        const css = getComputedStyle(el)
+        if (css.position === 'fixed' || css.position === 'sticky' ||
+            css.zIndex !== 'auto' || css.transform !== 'none' ||
+            css.opacity < 1 || css.isolation === 'isolate') {
+          z = Number.parseInt(css.zIndex, 10) || 0
+        }
+      }
+      if (z < level) {
+        level = z
+        anchor = root
+      }
+    }
+    const parent = anchor?.parentElement || document.body
+    const zIndex = String(anchor ? level : 2147483646)
+    if (canvas.parentElement !== parent || button.parentElement !== parent ||
+        (anchor && !(button.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING))) {
+      parent.insertBefore(canvas, anchor)
+      parent.insertBefore(button, anchor)
+    }
+    canvas.style.zIndex = button.style.zIndex = zIndex
+  }
   function draw(now) {
     frame = requestAnimationFrame(draw)
     if (now - last < (paused ? 150 : 32)) return
@@ -149,13 +197,12 @@ function mountAdorn(effect) {
       rect.width < 180 ||
       rect.top < 10 ||
       rect.top > innerHeight ||
-      document.querySelector('dialog[open],[aria-modal="true"]')
+      document.querySelector('dialog[open], [role="alertdialog"][aria-modal="true"]')
     ) {
       canvas.style.display = button.style.display = 'none'
       return
     }
-    if (!button.isConnected || !canvas.isConnected)
-      document.body.append(canvas, button)
+    placeBelowMenus(rect)
     button.style.left = Math.min(innerWidth - 26, rect.right - 17) + 'px'
     button.style.top = Math.max(0, rect.top - 96) + 'px'
     button.style.display = 'flex'
