@@ -1,0 +1,4 @@
+interface:
+  display_name: "Adorn · 点缀"
+  short_description: "查看输入框装饰状态、恢复动效、切换主题或定制自己的效果"
+  default_prompt: "请用 $adorn 查看当前装饰状态和可用主题，先不要重启。"
