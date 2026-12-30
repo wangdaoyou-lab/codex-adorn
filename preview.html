@@ -62,7 +62,7 @@
 </style>
 <section class="composer-surface-chrome">
   <div contenteditable="true"></div>
-  <footer>＋　 本地预览　　双击空白处切换主题<b>↑</b></footer>
+  <footer>＋　 本地预览　　双击空白处切换主题<b data-adorn-send style="cursor:pointer">↑</b></footer>
 </section>
 <script>
   document.ondblclick = (e) => {
@@ -72,6 +72,7 @@
 </script>
 <script src="core/renderer.js"></script>
 <script src="themes/snow/effect.js"></script>
+<script src="themes/new-year/effect.js"></script>
 <script>
-  mountAdorn(createSnow())
+  mountAdorn(location.search.includes("snow") ? createSnow() : createNewYear())
 </script>

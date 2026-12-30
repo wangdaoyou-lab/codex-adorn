@@ -8,5 +8,5 @@ if [[ ! -x "$node" ]]; then
 fi
 mkdir -p local
 echo '将正常重启 Codex。启动后鼠标移到输入框上沿即可看到「×」关闭键。'
-nohup "$node" launch.mjs </dev/null >local/launcher.log 2>&1 &!
+nohup "$node" launch.mjs "$@" </dev/null >local/launcher.log 2>&1 &!
 sleep 1

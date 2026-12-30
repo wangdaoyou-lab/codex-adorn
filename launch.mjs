@@ -18,11 +18,13 @@ if (windows && test) throw Error('预览自动测试仅适用于 macOS')
 const app = '/Applications/ChatGPT.app/Contents/MacOS/ChatGPT'
 mkdirSync('local', { recursive: true })
 const renderer = readFileSync('core/renderer.js', 'utf8')
-const effect = readFileSync('themes/snow/effect.js', 'utf8')
+const festive = !process.argv.includes('--snow')
+const label = festive ? '元旦烟花' : '飘雪'
+const effect = readFileSync(festive ? 'themes/new-year/effect.js' : 'themes/snow/effect.js', 'utf8')
 const source = `(() => {
 ${renderer}
 ${effect}
-return mountAdorn(createSnow())
+return mountAdorn(${festive ? 'createNewYear()' : 'createSnow()'})
 })()`
 const profile = test ? mkdtempSync(join(tmpdir(), 'snow-test-')) : null
 const args = test
@@ -139,11 +141,11 @@ async function check() {
       if (!state) state = await evaluate('document.body && ' + source)
       if (state === 'visible')
         result =
-          '飘雪已显示 ' +
+          label + '已显示 ' +
           (await evaluate('window[Symbol.for("codex.adorn")].theme()'))
-      else if (!result.startsWith('飘雪已显示')) result = '已连接 ' + state
+      else if (!result.startsWith(label + '已显示')) result = '已连接 ' + state
       if (test && state === 'visible') {
-        const { testPreview } = await import('./tests/preview.mjs')
+        const { testPreview } = await import(festive ? './tests/new-year.mjs' : './tests/preview.mjs')
         await testPreview({ send, sid, evaluate, source })
         log('PASS')
         return true
@@ -178,7 +180,7 @@ try {
   }
   if (closed && test) throw Error('测试浏览器已退出')
 } finally {
-  if (!test) log('飘雪连接已结束')
+  if (!test) log(label + '连接已结束')
   if (windows && !closed) process.exitCode = 1
   if (test) {
     child.kill()

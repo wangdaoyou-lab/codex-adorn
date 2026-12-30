@@ -59,6 +59,54 @@ function mountAdorn(effect) {
   window.addEventListener('blur', leave)
   button.onclick = flip
   document.body.append(button)
+  const badge = effect.badge ? document.createElement('button') : null
+  const events = new AbortController()
+  if (badge) {
+    badge.type = 'button'
+    badge.textContent = effect.badge
+    badge.title = '点击连放 5 朵烟花'
+    badge.style.cssText = 'position:fixed;display:none;width:44px;height:21px;padding:0;border:none;background:none;font:italic 16px/21px Georgia,serif;letter-spacing:.35px;cursor:pointer'
+    badge.onclick = () => effect.trigger(true)
+    document.body.append(badge)
+    window.addEventListener('input', (e) => {
+      if (!paused && target?.contains(e.target)) effect.typing?.()
+    }, {capture:true,signal:events.signal})
+    const onSend = (e) => {
+      if (paused || !target?.contains(e.target) || e.isComposing) return
+      if (e.type === 'keydown') {
+        if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.repeat ||
+            !e.target.closest('[contenteditable="true"],textarea') ||
+            document.querySelector('[role="listbox"],[role="menu"]')) return
+      } else if (!e.target.closest('button[type="submit"],[data-testid="send-button"],button[aria-label^="发送"],button[aria-label^="Send"],[data-adorn-send]')) return
+      effect.trigger(false)
+    }
+    for (const type of ['click', 'keydown'])
+      window.addEventListener(type, onSend, {capture:true,signal:events.signal})
+  }
+  // Only measure visible blocks, never inspect message text.
+  let blocks = [], measureAfter = 0
+  function clearance(x, radius) {
+    const r = target.getBoundingClientRect()
+    if (performance.now() >= measureAfter) {
+      measureAfter = performance.now() + 250
+      blocks = []
+      const seen = new Set()
+      for (let y = 9; y < 108; y += 14) {
+        for (let col = 18; col < r.width; col += 48) {
+          const el = document.elementFromPoint(r.left+col,r.top-y)
+          const block = el?.closest('p,li,pre,code,table,h1,h2,h3,h4,blockquote,[data-message-author-role],a,button')
+          if (!block || seen.has(block) || block === badge || block === button || block.contains(target)) continue
+          seen.add(block)
+          blocks.push(block.getBoundingClientRect())
+        }
+      }
+    }
+    let room = 108
+    for (const box of blocks)
+      if (box.right > r.left+x-radius && box.left < r.left+x+radius)
+        room = Math.min(room, r.top-box.bottom-3)
+    return room
+  }
   const ctx = canvas.getContext('2d')
   let width = 0,
     height = 0,
@@ -170,6 +218,11 @@ function mountAdorn(effect) {
       parent.insertBefore(canvas, anchor)
       parent.insertBefore(button, anchor)
     }
+    if (badge) {
+      if (badge.parentElement !== parent || badge.nextSibling !== button)
+        parent.insertBefore(badge, button)
+      badge.style.zIndex = zIndex
+    }
     canvas.style.zIndex = button.style.zIndex = zIndex
   }
   function draw(now) {
@@ -199,6 +252,7 @@ function mountAdorn(effect) {
       rect.top > innerHeight ||
       document.querySelector('dialog[open], [role="alertdialog"][aria-modal="true"]')
     ) {
+      if (badge) badge.style.display = 'none'
       canvas.style.display = button.style.display = 'none'
       return
     }
@@ -207,6 +261,12 @@ function mountAdorn(effect) {
     button.style.top = Math.max(0, rect.top - 96) + 'px'
     button.style.display = 'flex'
     reveal(rect)
+    if (badge) {
+      badge.style.left = rect.right - 55 + 'px'
+      badge.style.top = rect.top - 24 + 'px'
+      badge.style.color = light ? '#976017' : '#e8c78b'
+      badge.style.display = paused ? 'none' : 'block'
+    }
     if (paused) return
     const w = rect.width,
       h = Math.min(108, rect.top)
@@ -217,10 +277,12 @@ function mountAdorn(effect) {
     style.top = rect.top - h + 'px'
     style.display = 'block'
     ctx.clearRect(0, 0, w, h + 24)
-    effect.paint({ ctx, w, h, light, time, ratio })
+    effect.paint({ ctx, w, h, light, time, ratio, clearance })
   }
   function stop() {
     cancelAnimationFrame(frame)
+    events.abort()
+    badge?.remove()
     canvas.remove()
     button.remove()
     window.removeEventListener('keydown', toggle)
@@ -233,7 +295,7 @@ function mountAdorn(effect) {
     paused = !paused
     updateIcon()
     if (target) reveal(target.getBoundingClientRect())
-    if (paused) canvas.style.display = 'none'
+    if (paused) { canvas.style.display = 'none'; if (badge) badge.style.display = 'none' }
   }
   function toggle(e) {
     if (e.altKey && e.shiftKey && e.code === 'KeyS' && !e.repeat) flip()
