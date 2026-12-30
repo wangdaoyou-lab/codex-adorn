@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
+import { preferences } from './core/preferences.mjs'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
 const test = process.argv.includes('--test')
 const windows = process.platform === 'win32'
@@ -18,13 +19,20 @@ if (windows && test) throw Error('预览自动测试仅适用于 macOS')
 const app = '/Applications/ChatGPT.app/Contents/MacOS/ChatGPT'
 mkdirSync('local', { recursive: true })
 const renderer = readFileSync('core/renderer.js', 'utf8')
-const festive = !process.argv.includes('--snow')
-const label = festive ? '元旦烟花' : '飘雪'
-const effect = readFileSync(festive ? 'themes/new-year/effect.js' : 'themes/snow/effect.js', 'utf8')
-const source = `(() => {
-${renderer}
-${effect}
-return mountAdorn(${festive ? 'createNewYear()' : 'createSnow()'})
+const prefs = preferences('local')
+const setting = process.argv.indexOf('--set-theme')
+if (setting !== -1) {
+  prefs.set(process.argv[setting + 1])
+  console.log('已保存主题模式：' + prefs.read())
+  process.exit(0)
+}
+const forced = process.argv.includes('--snow') ? 'snow' : process.argv.includes('--new-year') ? 'new-year' : null
+const mode = () => forced ?? (test ? 'auto' : prefs.read())
+const bundle = [renderer, ...['themes/snow/effect.js', 'themes/new-year/effect.js', 'core/calendar.js']
+  .map(file => readFileSync(file, 'utf8'))].join('\n')
+const sourceFor = selected => `(() => {
+${bundle}
+return startAdorn(${JSON.stringify(selected)})
 })()`
 const profile = test ? mkdtempSync(join(tmpdir(), 'snow-test-')) : null
 const args = test
@@ -33,7 +41,7 @@ const args = test
       '--no-first-run',
       '--disable-background-networking',
       '--user-data-dir=' + profile,
-      new URL('preview.html', import.meta.url).href,
+      new URL('preview.html?' + mode(), import.meta.url).href,
     ]
   : []
 const log = (msg) => {
@@ -109,6 +117,7 @@ function send(method, params = {}, sessionId) {
 }
 const sessions = new Map()
 async function check() {
+  const selected = mode()
   const { targetInfos } = await send('Target.getTargets')
   let result = '等待 Codex 主页面'
   for (const t of targetInfos) {
@@ -137,16 +146,25 @@ async function check() {
       return r.result.value
     }
     try {
-      let state = await evaluate('window[Symbol.for("codex.adorn")]?.status()')
-      if (!state) state = await evaluate('document.body && ' + source)
-      if (state === 'visible')
-        result =
-          label + '已显示 ' +
-          (await evaluate('window[Symbol.for("codex.adorn")].theme()'))
-      else if (!result.startsWith(label + '已显示')) result = '已连接 ' + state
+      const info = await evaluate(`(() => {
+        const api = window[Symbol.for("codex.adorn")]
+        if (!api) return null
+        api.setMode(${JSON.stringify(selected)})
+        const active = window[Symbol.for("codex.adorn")]
+        return [active.status(), active.label, active.theme()]
+      })()`)
+      if (!info) {
+        await evaluate('document.body && ' + sourceFor(selected))
+        continue
+      }
+      const [state,label,appearance] = info
+      if (state === 'visible') result = label + '已显示 ' + appearance + ' (' + selected + ')'
+      else if (!result.includes('已显示')) result = '已连接 ' + state
       if (test && state === 'visible') {
-        const { testPreview } = await import(festive ? './tests/new-year.mjs' : './tests/preview.mjs')
-        await testPreview({ send, sid, evaluate, source })
+        const { testPreview } = await import(label === '飘雪' ? './tests/preview.mjs' : './tests/new-year.mjs')
+        await testPreview({ send, sid, evaluate, source: sourceFor(selected) })
+        const { testCalendar } = await import('./tests/calendar.mjs')
+        await testCalendar(evaluate, sourceFor('auto'))
         log('PASS')
         return true
       }
@@ -180,7 +198,7 @@ try {
   }
   if (closed && test) throw Error('测试浏览器已退出')
 } finally {
-  if (!test) log(label + '连接已结束')
+  if (!test) log('主题连接已结束')
   if (windows && !closed) process.exitCode = 1
   if (test) {
     child.kill()

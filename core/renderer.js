@@ -1,4 +1,4 @@
-function mountAdorn(effect) {
+function mountAdorn(effect, initiallyPaused = false) {
   const key = Symbol.for('codex.adorn')
   if (window[key]) return window[key].status()
   const canvas = document.createElement('canvas')
@@ -11,7 +11,7 @@ function mountAdorn(effect) {
   button.type = 'button'
   button.style.cssText =
     'position:fixed;display:none;z-index:0;width:26px;height:26px;box-sizing:border-box;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 150ms ease;border:3px solid transparent;background-clip:padding-box;box-shadow:inset 0 0 0 1px var(--ring);border-radius:50%;background-color:#17181be6;color:#bcc5cf;font:16px/21px sans-serif;padding:0;cursor:pointer'
-  let paused = false
+  let paused = initiallyPaused
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   icon.setAttribute('viewBox', '0 0 16 16')
   icon.setAttribute('width', '14')

@@ -71,8 +71,9 @@
   }
 </script>
 <script src="core/renderer.js"></script>
+<script src="core/calendar.js"></script>
 <script src="themes/snow/effect.js"></script>
 <script src="themes/new-year/effect.js"></script>
 <script>
-  mountAdorn(location.search.includes("snow") ? createSnow() : createNewYear())
+  startAdorn(location.search.slice(1) || "auto")
 </script>

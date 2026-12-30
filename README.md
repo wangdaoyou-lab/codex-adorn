@@ -2,7 +2,9 @@
 
 给 Codex 输入框加一点四季的气息。
 
-**元旦烟花** 是当前源码的默认主题。星尘常驻，每隔 3～5 秒绽放两朵小烟花。连续打字时延后下一组。发送时从左、右、中间依次放 3 朵，点击年份连放 5 朵。五连发优先于发送，发送优先于日常，各组不叠加。开启系统减少动态效果时只显示静态点缀。鼠标移到上方可关闭或恢复特效。
+**默认跟随本地日期。** 每年 12 月 30 日至次年 1 月 4 日（含）显示元旦烟花，1 月 5 日零点切回冬日飘雪。节日优先于季节。目前只内置这两款，其他季节也暂用飘雪。工具运行期间跨日无需重启，休眠后回到窗口会重新判断。
+
+**元旦烟花**　星尘常驻，每隔 3～5 秒绽放两朵小烟花。连续打字时延后下一组。发送时从左、右、中间依次放 3 朵，点击年份连放 5 朵。五连发优先于发送，发送优先于日常，各组不叠加。开启系统减少动态效果时只显示静态点缀。鼠标移到上方可关闭或恢复特效。
 
 **冬日飘雪** 仍可选择。Mac 使用 `zsh Start.command --snow`，Windows 在项目根目录执行 `node launch.mjs --snow`。以下为飘雪预览。
 
@@ -13,9 +15,9 @@
 
 ## 一句话交给 Agent
 
-> 帮我克隆 https://github.com/wangyuebing-project/codex-adorn ，识别桌面系统，按 README 安装并启动元旦烟花，重启客户端前提醒我保存工作。
+> 帮我克隆 https://github.com/wangyuebing-project/codex-adorn ，识别桌面系统，按 README 安装并以自动模式启动 Codex Adorn，重启客户端前提醒我保存工作。
 
-请使用 main 分支。当前通过启动参数选择主题，暂不按日期自动切换。v0.2.0 下载包只有飘雪。**Windows 为实验性支持，尚未实机测试。**
+请使用 main 分支。v0.2.0 下载包只有飘雪。**Windows 为实验性支持，尚未实机测试。**
 
 **给安装 Agent 的步骤**
 
@@ -29,6 +31,18 @@
 | Windows PowerShell | Microsoft Store 的 OpenAI.Codex、Node.js 22+ | `Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c Start.cmd' -WorkingDirectory $PWD.Path` |
 
 4. 如能继续操作，查看这次启动后的 `local/status.txt`。没有新记录时不要宣称成功。遇到权限提示请交由用户处理。
+
+## 让 Agent 切换主题
+
+在装有 Codex Adorn 的电脑上告诉 Agent「把 Codex Adorn 固定为飘雪」「固定为元旦烟花」或「恢复自动模式」。不用打开菜单。请让 Agent 在原安装目录执行下列命令。新版默认入口运行时约两秒内生效，下次启动仍记住偏好。
+
+| 选择 | macOS | Windows |
+| --- | --- | --- |
+| 自动 | `/Applications/ChatGPT.app/Contents/Resources/node launch.mjs --set-theme auto` | `node launch.mjs --set-theme auto` |
+| 飘雪 | `/Applications/ChatGPT.app/Contents/Resources/node launch.mjs --set-theme snow` | `node launch.mjs --set-theme snow` |
+| 烟花 | `/Applications/ChatGPT.app/Contents/Resources/node launch.mjs --set-theme new-year` | `node launch.mjs --set-theme new-year` |
+
+偏好只写入本机 `local/theme.txt`。首次运行默认自动，手动指定优先。悬浮「×」只暂停显示，跨日或切换主题仍保持暂停。再次悬停点击图标恢复。临时启动参数 `--snow`、`--new-year` 和专用入口 `NewYear.command` 会锁定本次主题，使用默认入口即可恢复偏好设置。独立浏览器预览默认按日期显示，不读取本机配置。
 
 ## 在 Windows 上使用（实验版）
 
